@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JEE Advanced - Offline Stable Build</title>
+    <style>
+        :root { --blue: #1b4f72; --light-blue: #3498db; --green: #27ae60; --red: #e74c3c; --gray: #7f8c8d; }
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #f4f6f9; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+        header { background: var(--blue); color: white; padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; }
+        .container { display: flex; flex: 1; overflow: hidden; }
+        .main { flex: 3; display: flex; flex-direction: column; background: white; border-right: 1px solid #ccc; }
+        .tabs { display: flex; background: #eee; border-bottom: 1px solid #ccc; }
+        .tab { padding: 10px 20px; border: none; cursor: pointer; font-weight: bold; }
+        .tab.active { background: white; color: var(--light-blue); border-bottom: 3px solid var(--light-blue); }
+        .q-box { flex: 1; padding: 30px; overflow-y: auto; }
+        .q-text { font-size: 1.2rem; margin-bottom: 20px; line-height: 1.6; }
+        .option { display: block; padding: 15px; border: 1px solid #ccc; margin-bottom: 10px; border-radius: 5px; cursor: pointer; }
+        .option:hover { background: #f9f9f9; }
+        .option.selected { background: #e6f2ff; border-color: var(--light-blue); }
+        .footer { padding: 15px; background: #f9f9f9; border-top: 1px solid #eee; display: flex; justify-content: space-between; }
+        .btn { padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; }
+        .btn-save { background: var(--green); color: white; }
+        .btn-prev { background: #ccc; }
+        .sidebar { flex: 1; max-width: 300px; padding: 20px; background: #fff; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 20px; }
+        .dot { width: 40px; height: 40px; border: 1px solid #ccc; display: flex; align-items: center; justify-content: center; cursor: pointer; border-radius: 4px; }
+        .dot.answered { background: var(--green); color: white; border: none; }
+        .dot.active { border: 2px solid var(--blue); font-weight: bold; }
+        
+        /* Result Modal */
+        #resModal { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); z-index:100; }
+        .res-content { background:white; width:80%; max-width:600px; margin:50px auto; padding:30px; border-radius:8px; text-align:center; }
+        .stat-card { display:inline-block; width:30%; padding:15px; background:#f8f9fa; margin:5px; border-radius:8px; border-top:4px solid var(--light-blue); }
+    </style>
+</head>
+<body>
+
+<header>
+    <div><strong>JEE ADVANCED 2026</strong> | Mock Test 01</div>
+    <div id="timer">03:00:00</div>
+</header>
+
+<div class="container">
+    <div class="main">
+        <div class="tabs">
+            <button class="tab active">Physics</button>
+            <button class="tab">Chemistry</button>
+            <button class="tab">Maths</button>
+        </div>
+        <div class="q-box">
+            <div id="qNum" style="font-weight:bold; color:var(--gray)">Question 1</div>
+            <div class="q-text" id="qText">Loading question...</div>
+            <div id="options"></div>
+        </div>
+        <div class="footer">
+            <button class="btn btn-prev" onclick="changeQ(-1)">Previous</button>
+            <button class="btn btn-save" onclick="saveNext()">Save & Next</button>
+        </div>
+    </div>
+
+    <div class="sidebar">
+        <h4>Question Palette</h4>
+        <div class="grid" id="palette"></div>
+        <br><br>
+        <button class="btn" style="width:100%; background:#e67e22; color:white;" onclick="finishTest()">SUBMIT TEST</button>
+    </div>
+</div>
+
+<div id="resModal">
+    <div class="res-content">
+        <h2>Performance Report</h2>
+        <div class="stat-card">Score<br><b id="resScore">0</b></div>
+        <div class="stat-card">Rank<br><b id="resRank">#--</b></div>
+        <div class="stat-card">Percentile<br><b id="resPerc">0%</b></div>
+        <div id="resNote" style="margin-top:20px; padding:15px; background:#eef; border-radius:5px;"></div>
+        <button class="btn" style="margin-top:20px; background:var(--blue); color:white" onclick="location.reload()">Restart</button>
+    </div>
+</div>
+
+<script>
+    const quiz = [
+        { q: "A particle is projected with velocity u at angle θ. Radius of curvature at max height is:", opts: ["u² cos² θ / g", "u² sin² θ / g", "u² / g", "u cos θ / g"], correct: 0, user: null },
+        { q: "Which contains same atoms as 12g of C-12?", opts: ["1g H₂", "16g O₂", "4g He", "28g N₂"], correct: 2, user: null },
+        { q: "Find 'a' if roots of x² - 6x + a = 0 satisfy 3α + 2β = 20.", opts: ["-16", "16", "8", "-8"], correct: 0, user: null }
+    ];
+
+    let current = 0;
+
+    function render() {
+        const item = quiz[current];
+        document.getElementById('qNum').innerText = "Question " + (current + 1);
+        document.getElementById('qText').innerText = item.q;
+        
+        let html = "";
+        item.opts.forEach((o, i) => {
+            html += `<div class="option ${item.user === i ? 'selected' : ''}" onclick="setAns(${i})">${o}</div>`;
+        });
+        document.getElementById('options').innerHTML = html;
+        
+        let pHTML = "";
+        quiz.forEach((_, i) => {
+            pHTML += `<div class="dot ${quiz[i].user !== null ? 'answered' : ''} ${i === current ? 'active' : ''}" onclick="jump(${i})">${i+1}</div>`;
+        });
+        document.getElementById('palette').innerHTML = pHTML;
+    }
+
+    function setAns(i) { quiz[current].user = i; render(); }
+    function jump(i) { current = i; render(); }
+    function changeQ(dir) { 
+        current = Math.max(0, Math.min(quiz.length - 1, current + dir)); 
+        render(); 
+    }
+    function saveNext() {
+        if (current < quiz.length - 1) { current++; render(); }
+        else { alert("Last question reached. Please Review or Submit."); }
+    }
+
+    function finishTest() {
+        let score = 0;
+        quiz.forEach(item => {
+            if(item.user === item.correct) score += 3;
+            else if(item.user !== null) score -= 1;
+        });
+        
+        document.getElementById('resScore').innerText = score + " / 9";
+        document.getElementById('resModal').style.display = "block";
+        
+        // Simulated Leaderboard Logic
+        let rank = score > 6 ? 3 : (score > 3 ? 12 : 38);
+        document.getElementById('resRank').innerText = "#" + rank;
+        document.getElementById('resPerc').innerText = (100 - (rank/50)*100).toFixed(1) + "%";
+        
+        let note = score > 6 ? "<b>EXCELLENT!</b> You are hitting IIT CSE levels." : "<b>GOOD!</b> Keep focusing on accuracy to enter the top 10.";
+        document.getElementById('resNote').innerHTML = note;
+    }
+
+    window.onload = render;
+</script>
+</body>
+</html>
